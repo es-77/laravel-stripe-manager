@@ -12,7 +12,7 @@ Route::group([
     'prefix' => $config['prefix'],
     'middleware' => $config['middleware'],
 ], function () {
-    
+
     // Dashboard
     Route::get('/', function () {
         return view('stripe-manager::dashboard');
@@ -36,9 +36,15 @@ Route::group([
         'store' => 'stripe-manager.customers.store',
         'show' => 'stripe-manager.customers.show',
     ]);
-    
+
     Route::get('customers/{customer}/setup-payment', [CustomerController::class, 'setupPaymentMethod'])
         ->name('stripe-manager.customers.setup-payment');
+    Route::post('customers/{customer}/payment-methods', [CustomerController::class, 'storePaymentMethod'])
+        ->name('stripe-manager.customers.store-payment-method');
+    Route::delete('customers/{customer}/payment-methods', [CustomerController::class, 'removePaymentMethod'])
+        ->name('stripe-manager.customers.remove-payment-method');
+    Route::patch('customers/{customer}/payment-methods/default', [CustomerController::class, 'setDefaultPaymentMethod'])
+        ->name('stripe-manager.customers.set-default-payment-method');
 
     // Subscriptions
     Route::resource('subscriptions', SubscriptionController::class)->only(['index', 'create', 'store', 'show'])
@@ -48,7 +54,7 @@ Route::group([
             'store' => 'stripe-manager.subscriptions.store',
             'show' => 'stripe-manager.subscriptions.show',
         ]);
-    
+
     Route::post('subscriptions/{subscription}/cancel', [SubscriptionController::class, 'cancel'])
         ->name('stripe-manager.subscriptions.cancel');
     Route::post('subscriptions/{subscription}/resume', [SubscriptionController::class, 'resume'])

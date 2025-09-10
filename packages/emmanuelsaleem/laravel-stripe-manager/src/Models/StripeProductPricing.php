@@ -9,21 +9,27 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 class StripeProductPricing extends Model
 {
     protected $table = 'stripe_product_pricing';
-    
+
     protected $fillable = [
         'product_id',
         'stripe_price_id',
-        'amount',
+        'nickname',
+        'unit_amount',
         'currency',
-        'interval',
-        'interval_count',
+        'type',
+        'billing_period',
+        'billing_period_count',
+        'trial_period_days',
         'active',
         'metadata'
     ];
 
     protected $casts = [
         'metadata' => 'array',
-        'active' => 'boolean'
+        'active' => 'boolean',
+        'unit_amount' => 'integer',
+        'billing_period_count' => 'integer',
+        'trial_period_days' => 'integer'
     ];
 
     public function product(): BelongsTo
@@ -38,6 +44,21 @@ class StripeProductPricing extends Model
 
     public function getFormattedAmountAttribute(): string
     {
-        return number_format($this->amount / 100, 2);
+        return number_format($this->unit_amount / 100, 2);
+    }
+
+    public function getFormattedPriceAttribute(): string
+    {
+        $amount = $this->getFormattedAmountAttribute();
+        $currency = strtoupper($this->currency);
+
+        if ($this->type === 'recurring') {
+            $interval = $this->billing_period_count > 1
+                ? $this->billing_period_count . ' ' . str_plural($this->billing_period)
+                : $this->billing_period;
+            return "{$currency} {$amount} / {$interval}";
+        }
+
+        return "{$currency} {$amount}";
     }
 }

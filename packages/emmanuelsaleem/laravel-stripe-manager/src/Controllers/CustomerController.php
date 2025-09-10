@@ -1,20 +1,20 @@
 <?php
 
-// packages/emmanuelsaleem/laravel-stripe-manager/src/Controllers/CustomerController.php
-
 namespace EmmanuelSaleem\LaravelStripeManager\Controllers;
 
 use App\Http\Controllers\Controller;
 use App\Models\User;
+use EmmanuelSaleem\LaravelStripeManager\Services\CustomerService;
+use EmmanuelSaleem\LaravelStripeManager\Models\StripeCard;
 use Illuminate\Http\Request;
-use Stripe\Stripe;
-use Stripe\PaymentMethod;
 
 class CustomerController extends Controller
 {
-    public function __construct()
+    protected $customerService;
+
+    public function __construct(CustomerService $customerService)
     {
-        Stripe::setApiKey(config('cashier.secret'));
+        $this->customerService = $customerService;
     }
 
     public function index()
@@ -26,17 +26,20 @@ class CustomerController extends Controller
     public function show(User $customer)
     {
         $customer->load('subscriptions.product', 'subscriptions.pricing');
-        
-        $paymentMethods = [];
+
+        // Get stored cards and sync with Stripe
+        $cards = StripeCard::where('user_id', $customer->id)->get();
+
         if ($customer->hasStripeId()) {
             try {
-                $paymentMethods = $customer->paymentMethods();
+                $this->customerService->syncPaymentMethods($customer);
+                $cards = StripeCard::where('user_id', $customer->id)->get();
             } catch (\Exception $e) {
                 // Handle error silently
             }
         }
 
-        return view('stripe-manager::customers.show', compact('customer', 'paymentMethods'));
+        return view('stripe-manager::customers.show', compact('customer', 'cards'));
     }
 
     public function create()
@@ -55,9 +58,9 @@ class CustomerController extends Controller
 
         try {
             $user = User::findOrFail($request->user_id);
-            
-            // Create Stripe customer
-            $user->createAsStripeCustomer([
+
+            // Create Stripe customer using our service
+            $this->customerService->createCustomer($user, [
                 'name' => $request->name,
                 'email' => $request->email,
             ]);
@@ -77,8 +80,64 @@ class CustomerController extends Controller
             return back()->with('error', 'Customer must have Stripe ID first.');
         }
 
-        $intent = $customer->createSetupIntent();
-        
-        return view('stripe-manager::customers.setup-payment', compact('customer', 'intent'));
+        try {
+            $intent = $this->customerService->createSetupIntent($customer);
+            return view('stripe-manager::customers.setup-payment', compact('customer', 'intent'));
+        } catch (\Exception $e) {
+            return back()->with('error', 'Error creating setup intent: ' . $e->getMessage());
+        }
+    }
+
+    public function storePaymentMethod(Request $request, User $customer)
+    {
+        $request->validate([
+            'payment_method' => 'required|string',
+            'set_as_default' => 'boolean'
+        ]);
+
+        try {
+            $this->customerService->storePaymentMethod(
+                $customer,
+                $request->payment_method,
+                $request->boolean('set_as_default', false)
+            );
+
+            return redirect()->route('stripe-manager.customers.show', $customer)
+                ->with('success', 'Payment method saved successfully!');
+        } catch (\Exception $e) {
+            return back()->with('error', 'Error saving payment method: ' . $e->getMessage());
+        }
+    }
+
+    public function removePaymentMethod(Request $request, User $customer)
+    {
+        $request->validate([
+            'payment_method' => 'required|string'
+        ]);
+
+        try {
+            $this->customerService->removePaymentMethod($customer, $request->payment_method);
+
+            return redirect()->route('stripe-manager.customers.show', $customer)
+                ->with('success', 'Payment method removed successfully!');
+        } catch (\Exception $e) {
+            return back()->with('error', 'Error removing payment method: ' . $e->getMessage());
+        }
+    }
+
+    public function setDefaultPaymentMethod(Request $request, User $customer)
+    {
+        $request->validate([
+            'payment_method' => 'required|string'
+        ]);
+
+        try {
+            $this->customerService->setDefaultPaymentMethod($customer, $request->payment_method);
+
+            return redirect()->route('stripe-manager.customers.show', $customer)
+                ->with('success', 'Default payment method updated successfully!');
+        } catch (\Exception $e) {
+            return back()->with('error', 'Error updating default payment method: ' . $e->getMessage());
+        }
     }
 }

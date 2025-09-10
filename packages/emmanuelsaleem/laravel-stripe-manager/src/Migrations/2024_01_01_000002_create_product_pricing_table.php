@@ -12,13 +12,19 @@ return new class extends Migration
             $table->id();
             $table->foreignId('product_id')->constrained('stripe_products')->onDelete('cascade');
             $table->string('stripe_price_id')->unique();
-            $table->integer('amount'); // in cents
+            $table->string('nickname')->nullable();
+            $table->integer('unit_amount'); // in cents
             $table->string('currency', 3)->default('usd');
-            $table->enum('interval', ['day', 'week', 'month', 'year'])->nullable();
-            $table->integer('interval_count')->default(1);
+            $table->enum('type', ['one_time', 'recurring'])->default('one_time');
+            $table->enum('billing_period', ['day', 'week', 'month', 'year'])->nullable();
+            $table->integer('billing_period_count')->nullable();
+            $table->integer('trial_period_days')->nullable();
             $table->boolean('active')->default(true);
             $table->json('metadata')->nullable();
             $table->timestamps();
+
+            $table->index(['product_id', 'active']);
+            $table->index('stripe_price_id');
         });
     }
 
